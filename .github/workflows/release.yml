@@ -15,10 +15,11 @@ jobs:
   windows-and-server:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+          cache: false # no third-party dependencies, so there is no go.sum to cache on
       - name: Test
         run: go test ./...
       - name: Build
@@ -49,11 +50,12 @@ jobs:
   android:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - uses: actions/setup-java@v4
+          cache: false # no third-party dependencies, so there is no go.sum to cache on
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -74,6 +76,7 @@ jobs:
           go get golang.org/x/mobile/bind
           export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
           gomobile init
+          mkdir -p android/app/libs
           gomobile bind -target=android -androidapi 26 -o android/app/libs/odnsmobile.aar ./mobile
       - name: Add the root public key
         run: |
