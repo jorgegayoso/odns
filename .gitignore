@@ -1,0 +1,22 @@
+# Build output
+dist/
+out/
+*.exe
+
+# Never publish keys or anything that may hold them
+*.key
+*.zip
+keys.rec
+online.cert
+upload_key
+upload_key.pub
+/root.pub
+
+# Android build output and signing
+android/.gradle/
+android/**/build/
+android/local.properties
+android/app/libs/*.aar
+android/app/src/main/assets/root.pub
+*.jks
+*.keystore

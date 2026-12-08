@@ -1,0 +1,108 @@
+name: release
+
+# Publishing a release on GitHub builds the downloads and attaches them to
+# it. "Run workflow" (Actions tab) builds them without a release and keeps
+# them as downloadable artifacts of the run, for trying a build first.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows-and-server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Test
+        run: go test ./...
+      - name: Build
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          test -s client/root.pub || { echo "::error::client/root.pub is missing"; exit 1; }
+          mkdir -p out/odns-client-windows out/odns-server-linux
+          GOOS=windows GOARCH=amd64 go build -trimpath -o out/odns-client-windows/ ./cmd/odns-stub
+          cp client/install.cmd client/uninstall.cmd client/README.txt client/root.pub out/odns-client-windows/
+          GOOS=linux GOARCH=amd64 go build -trimpath -o out/odns-server-linux/ ./cmd/odns-server ./cmd/odns-keytool
+          cp deploy/* out/odns-server-linux/
+          cd out
+          zip -r odns-client-windows.zip odns-client-windows
+          zip -r odns-server-linux.zip odns-server-linux
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" out/odns-client-windows.zip out/odns-server-linux.zip --clobber
+      - name: Keep as run artifacts
+        if: github.event_name != 'release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-and-server
+          path: out/*.zip
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Check signing secrets
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ] || [ -z "$KS_PASS" ]; then
+            echo "::error::Add the ANDROID_KEYSTORE_B64 and ANDROID_KEYSTORE_PASSWORD secrets (SETUP.md, section 13)"
+            exit 1
+          fi
+          test -s client/root.pub || { echo "::error::client/root.pub is missing"; exit 1; }
+      - name: Build the Go engine for Android (gomobile)
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          go install golang.org/x/mobile/cmd/gobind@latest
+          go get golang.org/x/mobile/bind
+          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          gomobile init
+          gomobile bind -target=android -androidapi 26 -o android/app/libs/odnsmobile.aar ./mobile
+      - name: Add the root public key
+        run: |
+          mkdir -p android/app/src/main/assets
+          cp client/root.pub android/app/src/main/assets/root.pub
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - name: Build and sign the APK
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ODNS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ODNS_KEY_ALIAS: odns
+          ODNS_VERSION_NAME: ${{ github.event.release.tag_name || 'test-build' }}
+          ODNS_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/odns.jks"
+          export ODNS_KEYSTORE="$RUNNER_TEMP/odns.jks"
+          gradle -p android assembleRelease --no-daemon
+          cp android/app/build/outputs/apk/release/app-release.apk odns-android.apk
+          rm -f "$RUNNER_TEMP/odns.jks"
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" odns-android.apk --clobber
+      - name: Keep as run artifact
+        if: github.event_name != 'release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: odns-android.apk

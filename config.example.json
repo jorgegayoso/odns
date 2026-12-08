@@ -1,0 +1,7 @@
+{
+  "zone": "odns.jorgegayoso.com",
+  "root_keys": ["odns-root-public-v1 PASTE-THE-KEY-FROM-root.pub-HERE"],
+  "bypass_suffixes": ["local", "lan", "home.arpa", "internal", "localhost"],
+  "bypass_mode": "plain",
+  "decoy_rate": 0
+}
