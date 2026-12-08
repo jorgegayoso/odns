@@ -53,7 +53,8 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
-          go-version-file: go.mod
+          # gomobile needs a newer Go than the project itself (1.26+).
+          go-version: stable
           cache: false # no third-party dependencies, so there is no go.sum to cache on
       - uses: actions/setup-java@v5
         with:
