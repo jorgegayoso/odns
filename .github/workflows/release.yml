@@ -94,7 +94,10 @@ jobs:
           ODNS_VERSION_NAME: ${{ github.event.release.tag_name || 'test-build' }}
           ODNS_VERSION_CODE: ${{ github.run_number }}
         run: |
-          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/odns.jks"
+          # Tolerate stray spaces or line breaks pasted into the secrets.
+          printf '%s' "$KS_B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/odns.jks"
+          ODNS_KEYSTORE_PASSWORD=$(printf '%s' "$ODNS_KEYSTORE_PASSWORD" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+          export ODNS_KEYSTORE_PASSWORD
           export ODNS_KEYSTORE="$RUNNER_TEMP/odns.jks"
           gradle -p android assembleRelease --no-daemon
           cp android/app/build/outputs/apk/release/app-release.apk odns-android.apk
